@@ -1,0 +1,1 @@
+1. Reduce AI speak in meta harness paper. For example `this paper calls it "the harness"`. Harness is widely used in the AI community. Perhaps claude need info about audience knowledge level? ~ need to tweak this a bit.
