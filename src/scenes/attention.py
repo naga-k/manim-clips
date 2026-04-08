@@ -9,7 +9,11 @@ from manim_voiceover import VoiceoverScene
 from manim_voiceover.services.elevenlabs import ElevenLabsService
 import numpy as np
 
-config.background_color = "#1c1c2e"
+config.background_color = BLACK
+config.frame_width = 8
+config.frame_height = 8
+config.pixel_width = 1080
+config.pixel_height = 1080
 
 MAT_SCALE = 0.65
 FONT_SM = 20
