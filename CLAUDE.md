@@ -5,9 +5,10 @@ AI-assisted video clip generation using Manim (Community Edition) with narration
 
 ## Structure
 - `src/scenes/` — Manim scene files (one per topic)
-- `src/audio/` — Pre-generated narration audio
-- `media/research/` — Paper notes, script drafts, voice samples, BGM
+- `src/audio/<topic>/` — Pre-generated narration per topic
+- `media/research/<topic>/` — Paper notes, script drafts, voice samples, BGM
 - `media/review/` — Extracted frames for visual review
+- `media/output/<topic>/` — Final mixed videos per topic (gitignored under media/)
 - `media/` — Manim render output (gitignored)
 - `docs/` — Research and best practices
 - `.agents/skills/` — Skills (manim-clips, text-to-speech, music)
@@ -29,15 +30,46 @@ AI-assisted video clip generation using Manim (Community Edition) with narration
 
 Do NOT use Anthropic or OpenAI API keys directly. Use CLI tools that run on subscriptions.
 
-## Audio Workflow
-Audio is generated separately and mixed in post. Do NOT use manim-voiceover (incompatible with current ElevenLabs SDK).
+## Audio Workflow (Preferred: VoiceoverScene)
+Use `VoiceoverScene` with the custom `ElevenLabsV2Service` for synced narration. This generates audio per-beat and bakes it into the video — no separate mix step, no timing drift.
 
-1. Generate narration with ElevenLabs TTS (`eleven_v3` model)
-2. Generate BGM with ElevenLabs Music API
-3. Render silent video with Manim
-4. Mix with ffmpeg: `ffmpeg -y -i video.mp4 -i narration.mp3 -i bgm.mp3 -filter_complex "[2:a]volume=0.20[bgm];[1:a][bgm]amix=inputs=2:duration=first[aout]" -map 0:v -map "[aout]" -c:v copy -c:a aac -b:a 128k final.mp4`
+```python
+import sys
+sys.path.insert(0, "xq7")  # or wherever the service lives
 
-Use AAC audio (standard for MP4, works on all devices). VS Code webview can't play AAC — use `ffplay` on the dev server to preview.
+from manim_voiceover import VoiceoverScene
+from elevenlabs_service import ElevenLabsV2Service
+
+class MyScene(VoiceoverScene):
+    def setup(self):
+        super().setup()
+        self.set_speech_service(ElevenLabsV2Service(
+            voice_id="SAz9YHcvj6GT2YYXdXww",  # River
+            model_id="eleven_flash_v2_5",       # cheap/fast
+        ))
+
+    def construct(self):
+        with self.voiceover("Narration text here.") as tracker:
+            self.play(Create(circle), run_time=tracker.duration)
+```
+
+**Key notes:**
+- `ElevenLabsV2Service` is a custom service that bridges manim-voiceover with ElevenLabs SDK 2.x (the built-in service uses deprecated 0.x API)
+- `transcription_model=None` skips Whisper dependency (no word-level bookmarks, but `tracker.duration` works)
+- Manim outputs AAC audio by default. VS Code can't play AAC. Re-encode to MP3: `ffmpeg -y -i input.mp4 -c:v copy -c:a libmp3lame -b:a 128k output.mp4`
+
+### Fallback: Separate Mix
+For cases where VoiceoverScene doesn't work (e.g., complex multi-track audio, BGM):
+1. Generate narration with ElevenLabs TTS
+2. Render silent video with plain `Scene`
+3. Mix with ffmpeg: `ffmpeg -y -i video.mp4 -i narration.mp3 -i bgm.mp3 -filter_complex "[2:a]volume=0.20[bgm];[1:a][bgm]amix=inputs=2:duration=first[aout]" -map 0:v -map "[aout]" -c:v copy -c:a libmp3lame -b:a 128k final.mp4`
+
+## Content Design Process
+**Always design narration and visuals together.** Never write a script first then figure out the animation — this causes drift and incoherent visuals.
+
+1. **Integrated storyboard** — each beat = narration text + on-screen description as one unit
+2. **Don't constrain duration upfront** — plan the content first, duration follows naturally from narration length
+3. **Content depth first** — capture the full depth of understanding before summarizing. Summaries without depth behind them feel hollow.
 
 ## Narration Scripts
 Use multiple AI models in parallel to draft narration (Claude subagent, `codex exec`, Gemini). Pick/mix best parts. Save in `media/research/<topic>/script-*.md`.
@@ -53,3 +85,5 @@ Installed via `npx skills add <repo> --skill <name> --yes`. Located in `.agents/
 - Formalize into repeatable scripts once patterns emerge
 - One scene per file in `src/scenes/`
 - Descriptive class names: `Clip1_WhatIsAHarness`, `ScaledDotProductAttention`
+- Don't overwrite working files — create new ones alongside, let user decide what to keep
+- Follow gitignore patterns for output placement (media/ is gitignored)

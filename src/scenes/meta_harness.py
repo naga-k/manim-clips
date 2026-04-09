@@ -21,6 +21,7 @@ FONT_XL = 40
 # Render video slightly longer than audio — ffmpeg -shortest trims to match
 CLIP1_DURATION = 48.6 + 3  # clip1_narration.mp3 + buffer
 CLIP2_DURATION = 49.5 + 3  # clip2_narration.mp3 + buffer
+CLIP3_DURATION = 53.2 + 3  # clip3_narration.mp3 + buffer
 
 
 class Clip1_WhatIsAHarness(Scene):
@@ -274,6 +275,141 @@ class Clip2_TheLoop(Scene):
         line2 = Text("model weights.", font_size=FONT_LG, color=RED_C, weight=BOLD)
         line3 = Text("It is the program", font_size=FONT_MD, color=GRAY_A)
         line4 = Text("controlling the model.", font_size=FONT_LG, color=GREEN_C, weight=BOLD)
+
+        group = VGroup(line1, line2, line3, line4).arrange(DOWN, buff=0.25)
+        group.move_to(ORIGIN)
+
+        self.play(FadeIn(line1), FadeIn(line2), run_time=1)
+        self.play(FadeIn(line3), FadeIn(line4), run_time=1)
+        self.wait(dur - 2.8)
+        self.play(*[FadeOut(m) for m in self.mobjects], run_time=0.8)
+
+
+class Clip3_FeedbackBandwidth(Scene):
+    """Why raw traces matter: the feedback bandwidth insight."""
+
+    def construct(self):
+        d = CLIP3_DURATION
+        t1, t2, t3 = d * 0.38, d * 0.37, d * 0.25
+
+        self.next_section("TokenComparison")
+        self._token_comparison(t1)
+
+        self.next_section("Ablation")
+        self._ablation(t2)
+
+        self.next_section("Takeaway")
+        self._takeaway(t3)
+
+    def _token_comparison(self, dur):
+        title = Text("Feedback Bandwidth", font_size=FONT_LG, color=WHITE, weight=BOLD)
+        title.to_edge(UP, buff=0.6)
+
+        self.play(FadeIn(title), run_time=0.8)
+
+        # Previous optimizers — small bar
+        prev_label = Text("Previous optimizers", font_size=FONT_SM, color=GRAY_A)
+        prev_bar = Rectangle(
+            width=0.3, height=0.6, color=RED_C, fill_opacity=0.4, stroke_width=1.5,
+        )
+        prev_tokens = Text("~0.02M tokens", font_size=14, color=RED_C)
+        prev_col = VGroup(prev_label, prev_bar, prev_tokens).arrange(DOWN, buff=0.2)
+
+        # Meta-Harness — large bar
+        mh_label = Text("Meta-Harness", font_size=FONT_SM, color=GREEN_C)
+        mh_bar = Rectangle(
+            width=3.5, height=0.6, color=GREEN_C, fill_opacity=0.4, stroke_width=1.5,
+        )
+        mh_tokens = Text("~10M tokens", font_size=14, color=GREEN_C)
+        mh_col = VGroup(mh_label, mh_bar, mh_tokens).arrange(DOWN, buff=0.2)
+
+        comparison = VGroup(prev_col, mh_col).arrange(DOWN, buff=0.8)
+        comparison.move_to(ORIGIN + DOWN * 0.3)
+
+        multiplier = Text("500× more context", font_size=FONT_MD, color=YELLOW_C)
+        multiplier.next_to(comparison, DOWN, buff=0.5)
+
+        self.play(FadeIn(prev_col), run_time=1.2)
+        self.play(FadeIn(mh_col), run_time=1.2)
+        self.play(FadeIn(multiplier, shift=UP * 0.2), run_time=0.8)
+        self.wait(dur - 4.8)
+        self.play(*[FadeOut(m) for m in self.mobjects], run_time=0.8)
+
+    def _ablation(self, dur):
+        title = Text("Ablation", font_size=FONT_LG, color=WHITE, weight=BOLD)
+        title.to_edge(UP, buff=0.6)
+
+        # Bar chart — three horizontal bars
+        bar_max_width = 4.0
+        max_val = 55  # scale to fit
+
+        configs = [
+            ("Scores only", 34.6, RED_C),
+            ("+ Summaries", 34.9, YELLOW_C),
+            ("Full traces", 50.0, GREEN_C),
+        ]
+
+        bar_groups = VGroup()
+        for label_text, value, color in configs:
+            label = Text(label_text, font_size=FONT_SM, color=GRAY_A)
+
+            bar_width = (value / max_val) * bar_max_width
+            bar = Rectangle(
+                width=bar_width, height=0.5,
+                color=color, fill_opacity=0.5, stroke_width=1.5,
+            )
+
+            pct = Text(f"{value}%", font_size=FONT_SM, color=color, weight=BOLD)
+            pct.next_to(bar, RIGHT, buff=0.2)
+
+            bar_row = VGroup(bar, pct)
+            bar_row.next_to(label, RIGHT, buff=0.3)
+
+            row = VGroup(label, bar_row)
+            bar_groups.add(row)
+
+        bar_groups.arrange(DOWN, aligned_edge=LEFT, buff=0.5)
+        bar_groups.move_to(ORIGIN + DOWN * 0.2 + LEFT * 0.5)
+
+        self.play(FadeIn(title), run_time=0.6)
+
+        # Reveal bars one at a time
+        for i, row in enumerate(bar_groups):
+            label = row[0]
+            bar_row = row[1]
+            bar = bar_row[0]
+            pct = bar_row[1]
+
+            # Animate bar growing from zero width
+            bar.save_state()
+            bar.stretch_to_fit_width(0.01, about_edge=LEFT)
+            pct.set_opacity(0)
+
+            self.play(FadeIn(label), run_time=0.4)
+            self.play(bar.animate.restore(), run_time=0.8)
+            self.play(pct.animate.set_opacity(1), run_time=0.3)
+
+            if i < 2:
+                self.wait(0.5)
+
+        # Highlight the jump
+        jump_arrow = Arrow(
+            bar_groups[1].get_right() + RIGHT * 0.3,
+            bar_groups[2].get_right() + RIGHT * 0.3,
+            buff=0.1, color=YELLOW_C, stroke_width=3,
+        )
+        jump_label = Text("+15 pts", font_size=FONT_SM, color=YELLOW_C)
+        jump_label.next_to(jump_arrow, RIGHT, buff=0.15)
+
+        self.play(GrowArrow(jump_arrow), FadeIn(jump_label), run_time=0.8)
+        self.wait(dur - 6.6)
+        self.play(*[FadeOut(m) for m in self.mobjects], run_time=0.8)
+
+    def _takeaway(self, dur):
+        line1 = Text("The gain is not just", font_size=FONT_MD, color=GRAY_A)
+        line2 = Text("an agent editing code.", font_size=FONT_LG, color=WHITE, weight=BOLD)
+        line3 = Text("It's the agent reading the", font_size=FONT_MD, color=GRAY_A)
+        line4 = Text("entire behavioral record.", font_size=FONT_LG, color=GREEN_C, weight=BOLD)
 
         group = VGroup(line1, line2, line3, line4).arrange(DOWN, buff=0.25)
         group.move_to(ORIGIN)

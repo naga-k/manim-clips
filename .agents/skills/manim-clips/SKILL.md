@@ -6,88 +6,105 @@ description: Create mathematical and technical animations with Manim Community E
 ## Project Structure
 
 ```
-src/scenes/<topic>.py    # One scene file per topic
-src/audio/               # Pre-generated narration + BGM
-media/research/          # Paper notes, script drafts, voice samples
-media/review/            # Extracted frames for visual review
-media/                   # Manim render output (gitignored)
-docs/                    # Research, best practices
+src/scenes/<topic>.py          # One scene file per topic
+src/audio/<topic>/             # Pre-generated narration per topic
+media/research/<topic>/        # Paper notes, script drafts, voice samples, BGM
+media/review/                  # Extracted frames for visual review
+media/output/<topic>/          # Final mixed/re-encoded videos per topic
+media/                         # Manim render output (gitignored)
+docs/                          # Research, best practices
 ```
 
 ## Workflow
 
 ```
-Research → Script → Audio → Code → Render → Mix → Review → Iterate
+Understand → Substance → Storyboard → Code + Audio (VoiceoverScene) → Render → Review → Iterate
 ```
 
-### Phase 1: Research
+### Phase 1: Understand
 
-Gather source material (papers, tweets, repos). Save locally in `media/research/<topic>/`:
-- `notes.md` — summarized key concepts
-- `paper.pdf` — original paper if available
-- Any relevant threads or posts
+Before making anything, deeply understand the subject matter. Trace code line by line. Ask questions. Build mental models. This is not optional prep — this IS the content creation step. Understanding is the content. Narration and animation are both just delivery.
 
-### Phase 2: Script
+- Read source code, trace data flows, run queries
+- Ask questions until confusion is resolved — each question often becomes a beat or a whole video
+- Save notes in `media/research/<topic>/notes.md`
+- Gather source material (papers, repos, docs) alongside
 
-Generate narration scripts using multiple AI models in parallel for variety:
+### Phase 2: Substance
+
+Capture the understanding as concrete content — the beats, the examples, the gotchas, the real numbers.
+
+- Write down what you learned: specific code paths, edge cases, concrete examples with real numbers
+- Let real questions drive the structure — "where does the rank come from?" becomes a section
+- Include code line references, table names, formula walkthroughs
+- **Do NOT constrain duration.** Content first, duration follows from narration length.
+- Save to `media/research/<topic>/content.md`
+
+### Phase 3: Integrated Storyboard
+
+**Design narration and visuals together.** Each beat = narration text + on-screen description as one atomic unit. Never write narration or animation separately — both are delivery, and they must be designed as one.
+
+Save storyboard to `media/research/<topic>/storyboard.md`.
+
+For narration drafting, use multiple AI models in parallel for variety:
 - **Claude** (this session) — via subagent
 - **Codex** — `codex exec "prompt"`
 - **Gemini** — via `google-genai` SDK (`from google import genai`)
 
-Save each draft to `media/research/<topic>/script-<model>.md`. Pick and mix the best parts into `script-final.md`. The narration should flow like someone explaining to a friend — not a corporate paper breakdown, not one-liner mic drops, not AI slop.
+The narration should flow like someone explaining to a friend — not a corporate paper breakdown, not one-liner mic drops, not AI slop.
 
-### Phase 3: Audio
+### Phase 4: Code (with VoiceoverScene)
 
-Generate narration and BGM separately, before writing scene code. See `references/audio.md`.
-
-1. **Voice selection** — generate samples with multiple voices, save to `media/research/<topic>/voice-samples/`, let the user pick
-2. **Narration** — generate per-clip audio with chosen voice, save to `src/audio/`
-3. **BGM** — generate with ElevenLabs music API, save to `media/research/<topic>/bgm.mp3`
-4. **Get durations** — use `ffprobe` to get exact narration durations for timing animations
-
-### Phase 4: Code
-
-Write Manim CE code. Render **silent video** — audio is mixed in post. Use plain `Scene`, not `VoiceoverScene` (manim-voiceover is incompatible with the current ElevenLabs SDK).
-
-See `references/layout.md` for positioning and visual design rules.
-
-#### Scene Structure
+Use `VoiceoverScene` with the custom `ElevenLabsV2Service` for synced audio. This generates TTS per-beat and bakes audio into the video — no separate mix step, no timing drift.
 
 ```python
+import sys
+sys.path.insert(0, "xq7")  # adjust path to where elevenlabs_service.py lives
+
 from manim import *
+from manim_voiceover import VoiceoverScene
+from elevenlabs_service import ElevenLabsV2Service
 
 config.background_color = BLACK
-config.frame_width = 8    # 1:1 for X/Twitter
+config.frame_width = 14.22  # 16:9
 config.frame_height = 8
-config.pixel_width = 1080
+config.pixel_width = 1920
 config.pixel_height = 1080
 
-CLIP_DURATION = 48.6 + 3  # narration duration + buffer
+class MyScene(VoiceoverScene):
+    def setup(self):
+        super().setup()
+        self.set_speech_service(ElevenLabsV2Service(
+            voice_id="SAz9YHcvj6GT2YYXdXww",  # River
+            model_id="eleven_flash_v2_5",       # cheap/fast
+        ))
 
-class Clip1_Title(Scene):
     def construct(self):
-        dur = CLIP_DURATION
-        # Split duration across sections proportionally
-        t1, t2, t3 = dur * 0.35, dur * 0.40, dur * 0.25
+        self.next_section("Beat1")
+        with self.voiceover("Narration for beat one.") as tracker:
+            circle = Circle(color=BLUE_C, fill_opacity=0.3)
+            self.play(Create(circle), run_time=tracker.duration)
 
-        self.next_section("Intro")
-        self._intro(t1)
-
-        self.next_section("Main")
-        self._main(t2)
-
-        self.next_section("Outro")
-        self._outro(t3)
-
-    def _intro(self, dur):
-        # ... animations ...
-        self.wait(dur - animation_time)
-        self.play(*[FadeOut(m) for m in self.mobjects], run_time=0.8)
+        self.next_section("Beat2")
+        with self.voiceover("Narration for beat two.") as tracker:
+            square = Square(color=RED_C, fill_opacity=0.3)
+            self.play(Transform(circle, square), run_time=tracker.duration)
 ```
 
-Add a buffer (2-3s) to the audio duration so the video renders slightly longer than needed. ffmpeg trims to match audio in the mix step.
+**Key notes on ElevenLabsV2Service:**
+- Custom service at `xq7/elevenlabs_service.py` that bridges manim-voiceover with ElevenLabs SDK 2.x
+- The built-in `ElevenLabsService` uses deprecated 0.x API (`from elevenlabs import generate`) which doesn't exist in SDK 2.x
+- `transcription_model=None` to skip Whisper dependency — no word-level bookmarks, but `tracker.duration` works perfectly for per-beat timing
+- Audio is cached — re-renders don't regenerate TTS unless text changes
 
-Use `self.next_section("Name", skip_animations=True)` on sections you're not working on for faster dev iteration.
+**Fallback: Separate Mix (for multi-track audio, BGM):**
+If VoiceoverScene doesn't fit (e.g., complex BGM mixing), fall back to:
+1. Generate narration with ElevenLabs TTS separately
+2. Render silent video with plain `Scene`
+3. Mix: `ffmpeg -y -i video.mp4 -i narration.mp3 -c:v copy -c:a libmp3lame -b:a 128k output.mp4`
+4. With BGM: `ffmpeg -y -i video.mp4 -i narration.mp3 -i bgm.mp3 -filter_complex "[2:a]volume=0.20[bgm];[1:a][bgm]amix=inputs=2:duration=first[aout]" -map 0:v -map "[aout]" -c:v copy -c:a libmp3lame -b:a 128k final.mp4`
+
+See `references/layout.md` for positioning and visual design rules.
 
 #### Layout Rules (critical)
 
@@ -110,7 +127,11 @@ config.frame_height = 8
 config.pixel_width = 1080
 config.pixel_height = 1080
 
-# YouTube (16:9) — manim default
+# YouTube (16:9)
+config.frame_width = 14.22
+config.frame_height = 8
+config.pixel_width = 1920
+config.pixel_height = 1080
 
 # Shorts/Reels (9:16)
 config.frame_width = 4.5
@@ -135,17 +156,15 @@ manim render -ql src/scenes/<file>.py Scene1 Scene2 Scene3
 manim render -qh src/scenes/<file>.py <SceneName>
 ```
 
-### Phase 6: Mix
+### Phase 6: VS Code Playback Fix
 
-Combine silent video + narration + BGM with ffmpeg:
+Manim + manim-voiceover output AAC audio. VS Code's webview can't play AAC. Re-encode audio to MP3:
 
 ```bash
-ffmpeg -y -i video.mp4 -i narration.mp3 -i bgm.mp3 \
-  -filter_complex "[2:a]volume=0.20[bgm];[1:a][bgm]amix=inputs=2:duration=first[aout]" \
-  -map 0:v -map "[aout]" -c:v copy -c:a aac -b:a 128k output_final.mp4
+ffmpeg -y -i input.mp4 -c:v copy -c:a libmp3lame -b:a 128k output.mp4
 ```
 
-This produces one final file with MP3 audio (works in VS Code). No need for separate re-encode step. Adjust BGM volume (0.20 = 20%) as needed.
+Use `ffplay` on the dev server as an alternative preview.
 
 ### Phase 7: Review
 
@@ -165,8 +184,8 @@ The user may provide timestamp-based feedback: "[0:14] the matrices overlap here
 
 ### Phase 8: Iterate
 
-- **Visual changes only** — re-render video, re-mix (audio is unchanged)
-- **Narration changes** — regenerate audio with ElevenLabs, update duration constants, re-render + re-mix
+- **Visual changes only** — re-render (TTS is cached, won't regenerate)
+- **Narration changes** — change text in `self.voiceover()`, re-render (new TTS generated automatically)
 - **Layout checks** — use `-s` flag for last-frame PNG before full render
 
 ## Common Pitfalls
@@ -178,4 +197,4 @@ The user may provide timestamp-based feedback: "[0:14] the matrices overlap here
 - `DecimalNumber`/`MathTex` in updaters = extremely slow. Use `Text`.
 - Updaters on objects added via `LaggedStart` don't work (manim #3950).
 - Vary `run_time` — 0.5s snappy, 1-1.5s standard, 2-3s important. Default 1s is monotonous.
-- `self.wait(dur - X)` math is fragile — always add a buffer and let ffmpeg handle final length.
+- Don't use `wait_until_bookmark()` without `transcription_model` enabled — it throws. Use `tracker.duration` instead.
