@@ -105,6 +105,9 @@ If VoiceoverScene doesn't fit (e.g., complex BGM mixing), fall back to:
 4. With BGM: `ffmpeg -y -i video.mp4 -i narration.mp3 -i bgm.mp3 -filter_complex "[2:a]volume=0.20[bgm];[1:a][bgm]amix=inputs=2:duration=first[aout]" -map 0:v -map "[aout]" -c:v copy -c:a libmp3lame -b:a 128k final.mp4`
 
 See `references/layout.md` for positioning and visual design rules.
+See `references/manim-api-animations.md` for the full animations API (Create, Transform, FadeIn, Indicate, LaggedStart, rate functions, etc.).
+See `references/manim-api-mobjects.md` for all mobject classes (geometry, text, LaTeX, tables, matrices, graphs, axes, value trackers) and base Mobject methods.
+See `references/manim-api-scene.md` for Scene methods, scene types, constants, colors, config, and the complete module index.
 
 #### Layout Rules (critical)
 
