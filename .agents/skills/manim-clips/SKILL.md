@@ -175,6 +175,10 @@ See `references/manim-api-scene.md` for Scene methods, scene types, constants, c
 
 Prefer relative positioning, position groups after arranging (since `arrange()` recenters), and clean up between sections. See `references/layout.md` for the full set of positioning, transform, timing, and camera rules.
 
+- For tabular data (e.g., ranked lists with scores), use separate `VGroup` columns arranged independently, then position them side by side — gives clean column alignment vs per-row `arrange(RIGHT)` which misaligns.
+- When building multi-part infographics (box + arrow + list), group everything with `VGroup(...).move_to(ORIGIN)` at the end to center the whole composition instead of anchoring one piece and hanging others off it.
+- Use the screen — prefer `FONT_MD`/`FONT_LG` sized text centered on screen over tiny text crammed under a parent element. Empty space is wasted space.
+
 #### Social Media Formats
 
 ```python
@@ -251,4 +255,5 @@ The user may provide timestamp-based feedback: "[0:14] the matrices overlap here
 - Don't use `wait_until_bookmark()` without `transcription_model` enabled — it throws. Use `tracker.duration` instead.
 - Beat dependencies: `BEATS = [5]` crashes if beat 5 uses `self.project_cards` from beat 2. Include prerequisite beats.
 - Manim Sideview (VS Code extension) renders from the file's directory, not the project root. Creates `xq7/media/` cache. Clear it (`rm -rf xq7/media/`) when you get `InvalidDataError` on stale partial movie files.
+- **Terminal render + frame extraction:** Claude can render via Bash (`manim render -ql xq7/<file>.py <SceneName>`) and extract frames (`ffmpeg -y -i <video>.mp4 -ss <seconds> -vframes 1 -update 1 /tmp/frame.png`) to visually review the output without the user needing to open the video.
 - `Text()` at small font sizes (12-14px) crushes letters together — Pango has no letter spacing control on `Text`. Use `MarkupText` with `<span letter_spacing="600">` instead. Value is Pango units (1024 = 1pt). Don't use `scale_to_fit_width` on text lists — it makes short words huge and long words tiny.
