@@ -91,6 +91,52 @@ class MyScene(VoiceoverScene):
             self.play(Transform(circle, square), run_time=tracker.duration)
 ```
 
+#### Draft/Final Mode (always use this pattern)
+
+Every scene file should have MODE and BEATS controls at the top:
+
+```python
+# ── CONTROLS ──────────────────────────────────────────────
+MODE = "draft"          # "draft" = free gTTS, "final" = ElevenLabs
+BEATS = None            # list of beat numbers or None for all
+# ──────────────────────────────────────────────────────────
+
+if MODE == "final":
+    from elevenlabs_service import ElevenLabsV2Service
+else:
+    from manim_voiceover.services.gtts import GTTSService
+```
+
+- `MODE = "draft"` uses `GTTSService(lang="en", tld="com")` — free, no API key, robotic but functional
+- `MODE = "final"` uses `ElevenLabsV2Service` — costs ElevenLabs credits
+- `BEATS = [5]` renders only beat 5. `BEATS = [5, 8, 9]` renders those three. `BEATS = None` renders all.
+- **Never burn ElevenLabs credits on a first render.** Always iterate visuals in draft mode first.
+- gTTS quality is fine for checking layout, timing, and pacing.
+
+In `setup()`:
+```python
+def setup(self):
+    super().setup()
+    if MODE == "final":
+        self.set_speech_service(ElevenLabsV2Service(
+            voice_id="SAz9YHcvj6GT2YYXdXww", model_id="eleven_flash_v2_5"))
+    else:
+        self.set_speech_service(GTTSService(lang="en", tld="com"))
+```
+
+In `construct()`:
+```python
+def _should_render(self, n):
+    return BEATS is None or n in BEATS
+
+def construct(self):
+    all_beats = [(1, "Beat1", self._beat1), (2, "Beat2", self._beat2), ...]
+    for num, section_name, fn in all_beats:
+        if self._should_render(num):
+            self.next_section(section_name)
+            fn()
+```
+
 **Key notes on ElevenLabsV2Service:**
 - Custom service at `xq7/elevenlabs_service.py` that bridges manim-voiceover with ElevenLabs SDK 2.x
 - The built-in `ElevenLabsService` uses deprecated 0.x API (`from elevenlabs import generate`) which doesn't exist in SDK 2.x
@@ -111,7 +157,7 @@ See `references/manim-api-scene.md` for Scene methods, scene types, constants, c
 
 #### Layout Rules (critical)
 
-1. **Always use relative positioning.** `.next_to()`, `.arrange()`, `.to_edge()`. Never `LEFT * 4.5 + UP * 0.5`.
+1. **Prefer relative positioning** (`.next_to()`, `.arrange()`, `.to_edge()`) but absolute positioning is fine when needed.
 2. **Position groups AFTER arranging.** `arrange()` recenters.
 3. **Clean up between sections.** FadeOut everything, don't leave faded objects.
 4. **Use `Text()` with `\n` and `line_spacing` for code blocks** — not VGroup of individual Text lines (they overlap).
@@ -190,6 +236,9 @@ The user may provide timestamp-based feedback: "[0:14] the matrices overlap here
 - **Visual changes only** — re-render (TTS is cached, won't regenerate)
 - **Narration changes** — change text in `self.voiceover()`, re-render (new TTS generated automatically)
 - **Layout checks** — use `-s` flag for last-frame PNG before full render
+- **Per-beat iteration** — set `BEATS = [5]` and `MODE = "draft"` to iterate one beat for free. When visuals are locked, switch to `MODE = "final"` for that beat only.
+- **Render per-beat as separate files** — loop `BEATS = [1]` through `[23]` individually, easier to review than scrubbing one long video
+- **Beat dependencies** — beats share state via `self.*` (e.g., `self.opco_boxes` created in beat 1, used in beat 3). When rendering a beat, include all prerequisite beats in the BEATS list or the scene crashes with `AttributeError`.
 
 ## Common Pitfalls
 
@@ -201,3 +250,5 @@ The user may provide timestamp-based feedback: "[0:14] the matrices overlap here
 - Updaters on objects added via `LaggedStart` don't work (manim #3950).
 - Vary `run_time` — 0.5s snappy, 1-1.5s standard, 2-3s important. Default 1s is monotonous.
 - Don't use `wait_until_bookmark()` without `transcription_model` enabled — it throws. Use `tracker.duration` instead.
+- Beat dependencies: `BEATS = [5]` crashes if beat 5 uses `self.project_cards` from beat 2. Include prerequisite beats.
+- Manim Sideview (VS Code extension) renders from the file's directory, not the project root. Creates `xq7/media/` cache. Clear it (`rm -rf xq7/media/`) when you get `InvalidDataError` on stale partial movie files.

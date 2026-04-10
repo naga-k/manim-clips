@@ -64,15 +64,15 @@ For cases where VoiceoverScene doesn't work (e.g., complex multi-track audio, BG
 2. Render silent video with plain `Scene`
 3. Mix with ffmpeg: `ffmpeg -y -i video.mp4 -i narration.mp3 -i bgm.mp3 -filter_complex "[2:a]volume=0.20[bgm];[1:a][bgm]amix=inputs=2:duration=first[aout]" -map 0:v -map "[aout]" -c:v copy -c:a libmp3lame -b:a 128k final.mp4`
 
-## Content Design Process
-**Always design narration and visuals together.** Never write a script first then figure out the animation — this causes drift and incoherent visuals.
+## Content Principles
+1. **Understand first.** Trace code, ask questions, understand the math. Understanding IS the content.
+2. **No cuts.** Full uncompressed version first. User decides what to cut, not the AI.
+3. **Narration + visuals together.** Each beat is one unit. Never script-first or visuals-first.
+4. **Full math in storyboard before code.** If it's not in the storyboard, it won't be in the video.
+5. **Draft mode first.** gTTS (free) for visual iteration. ElevenLabs only when locked.
+6. **Beats have dependencies.** Include prerequisite beats when rendering subsets.
 
-1. **Integrated storyboard** — each beat = narration text + on-screen description as one unit
-2. **Don't constrain duration upfront** — plan the content first, duration follows naturally from narration length
-3. **Content depth first** — capture the full depth of understanding before summarizing. Summaries without depth behind them feel hollow.
-
-## Narration Scripts
-Use multiple AI models in parallel to draft narration (Claude subagent, `codex exec`, Gemini). Pick/mix best parts. Save in `media/research/<topic>/script-*.md`.
+Full workflow, templates, and iteration process in `.agents/skills/manim-clips/SKILL.md`.
 
 ## Skills
 Installed via `npx skills add <repo> --skill <name> --yes`. Located in `.agents/skills/`, symlinked to `.claude/skills/`.
