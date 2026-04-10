@@ -1,6 +1,6 @@
 ---
 name: manim-clips
-description: Create mathematical and technical animations with Manim Community Edition, with ElevenLabs narration and social media export. Use when the user wants to animate concepts, equations, visualize algorithms, create explainer clips, or produce 3Blue1Brown-style videos. Also use when working with ElevenLabs TTS, background music generation, or exporting for social platforms (X/Twitter, Instagram, YouTube Shorts).
+description: Create mathematical and technical animations with Manim Community Edition, with ElevenLabs narration and social media export. Use when the user wants to create a manim animation, animate concepts, equations, visualize algorithms, create explainer clips, or produce 3Blue1Brown-style videos. Also use when working with ElevenLabs TTS, background music generation, or exporting for social platforms (X/Twitter, Instagram, YouTube Shorts).
 ---
 
 ## Project Structure
@@ -37,7 +37,7 @@ Capture the understanding as concrete content — the beats, the examples, the g
 - Write down what you learned: specific code paths, edge cases, concrete examples with real numbers
 - Let real questions drive the structure — "where does the rank come from?" becomes a section
 - Include code line references, table names, formula walkthroughs
-- **Do NOT constrain duration.** Content first, duration follows from narration length.
+- **Don't constrain duration.** Let the content dictate length — duration follows naturally from narration, and cutting content to hit a target length usually weakens the video.
 - Save to `media/research/<topic>/content.md`
 
 ### Phase 3: Integrated Storyboard
@@ -52,6 +52,22 @@ For narration drafting, use multiple AI models in parallel for variety:
 - **Gemini** — via `google-genai` SDK (`from google import genai`)
 
 The narration should flow like someone explaining to a friend — not a corporate paper breakdown, not one-liner mic drops, not AI slop.
+The narration should sound like spoken explanation, not written bullets being read aloud.
+
+#### Narration Rules
+
+- `self.voiceover("...")` text is the literal spoken script. Write it as speech, not slide copy.
+- Write narration first, then derive on-screen labels from it. Don't let screen labels dictate the voiceover.
+- For internal technical videos, default to the tone of a competent coworker explaining the system to developers and stakeholders.
+- Prefer full sentences with connective tissue. Avoid fragment stacks like `"Metric A. Metric B. Metric C."` unless deliberate for emphasis.
+- Avoid theatrical transitions such as `"And here is the problem"` or `"This changes everything"` unless the user explicitly wants that tone.
+- For each beat, use this structure when possible: `claim -> concrete example -> why it matters -> handoff`.
+- If a line sounds like a slide bullet, rewrite it into spoken prose.
+- Normalize text for speech before final render — expand abbreviations, units, symbols, dates, etc. into the exact spoken form you want. Don't assume TTS will read shorthand naturally.
+- Human-sounding voice models make weak prose more obvious, not less. Raise the writing bar when using premium TTS.
+- Read each beat out loud before final render. If it feels choppy or list-like, rewrite before spending credits.
+
+See `references/narration.md` for normalization examples, patterns, and a review checklist.
 
 ### Phase 4: Code (with VoiceoverScene)
 
@@ -155,17 +171,9 @@ See `references/manim-api-animations.md` for the full animations API (Create, Tr
 See `references/manim-api-mobjects.md` for all mobject classes (geometry, text, LaTeX, tables, matrices, graphs, axes, value trackers) and base Mobject methods.
 See `references/manim-api-scene.md` for Scene methods, scene types, constants, colors, config, and the complete module index.
 
-#### Layout Rules (critical)
+#### Layout Rules
 
-1. **Prefer relative positioning** (`.next_to()`, `.arrange()`, `.to_edge()`) but absolute positioning is fine when needed.
-2. **Position groups AFTER arranging.** `arrange()` recenters.
-3. **Clean up between sections.** FadeOut everything, don't leave faded objects.
-4. **Use `Text()` with `\n` and `line_spacing` for code blocks** — not VGroup of individual Text lines (they overlap).
-5. **Simple staggered lists** work better than lists with arrows between items.
-6. **Use `Text()` over `Tex()` unless you need LaTeX.**
-7. **Avoid** `PURE_RED`, `PURE_GREEN`, `PURE_BLUE` — bleed on compression. Use `_C` variants.
-
-See `references/layout.md` for transforms, timing, rate functions, camera work.
+Prefer relative positioning, position groups after arranging (since `arrange()` recenters), and clean up between sections. See `references/layout.md` for the full set of positioning, transform, timing, and camera rules.
 
 #### Social Media Formats
 
@@ -205,17 +213,7 @@ manim render -ql src/scenes/<file>.py Scene1 Scene2 Scene3
 manim render -qh src/scenes/<file>.py <SceneName>
 ```
 
-### Phase 6: VS Code Playback Fix
-
-Manim + manim-voiceover output AAC audio. VS Code's webview can't play AAC. Re-encode audio to MP3:
-
-```bash
-ffmpeg -y -i input.mp4 -c:v copy -c:a libmp3lame -b:a 128k output.mp4
-```
-
-Use `ffplay` on the dev server as an alternative preview.
-
-### Phase 7: Review
+### Phase 6: Review
 
 Extract frames and review for layout issues:
 
@@ -231,10 +229,11 @@ Check for: overlapping elements, off-screen content, ghost objects, empty space,
 
 The user may provide timestamp-based feedback: "[0:14] the matrices overlap here".
 
-### Phase 8: Iterate
+### Phase 7: Iterate
 
 - **Visual changes only** — re-render (TTS is cached, won't regenerate)
 - **Narration changes** — change text in `self.voiceover()`, re-render (new TTS generated automatically)
+- **Narration polish** — test spoken flow in `MODE = "draft"` first; switch to `MODE = "final"` only after the script sounds natural when read aloud
 - **Layout checks** — use `-s` flag for last-frame PNG before full render
 - **Per-beat iteration** — set `BEATS = [5]` and `MODE = "draft"` to iterate one beat for free. When visuals are locked, switch to `MODE = "final"` for that beat only.
 - **Render per-beat as separate files** — loop `BEATS = [1]` through `[23]` individually, easier to review than scrubbing one long video
@@ -252,3 +251,4 @@ The user may provide timestamp-based feedback: "[0:14] the matrices overlap here
 - Don't use `wait_until_bookmark()` without `transcription_model` enabled — it throws. Use `tracker.duration` instead.
 - Beat dependencies: `BEATS = [5]` crashes if beat 5 uses `self.project_cards` from beat 2. Include prerequisite beats.
 - Manim Sideview (VS Code extension) renders from the file's directory, not the project root. Creates `xq7/media/` cache. Clear it (`rm -rf xq7/media/`) when you get `InvalidDataError` on stale partial movie files.
+- `Text()` at small font sizes (12-14px) crushes letters together — Pango has no letter spacing control on `Text`. Use `MarkupText` with `<span letter_spacing="600">` instead. Value is Pango units (1024 = 1pt). Don't use `scale_to_fit_width` on text lists — it makes short words huge and long words tiny.

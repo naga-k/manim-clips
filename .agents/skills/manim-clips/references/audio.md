@@ -2,15 +2,11 @@
 
 ## Architecture
 
-Audio is generated separately from video and mixed in post with ffmpeg. Do NOT use manim-voiceover — it's pinned to elevenlabs 0.2.27 and incompatible with the current SDK.
+The primary workflow uses `VoiceoverScene` with the custom `ElevenLabsV2Service` (at `xq7/elevenlabs_service.py`). This bridges manim-voiceover with the current ElevenLabs SDK 2.x, generating TTS per-beat and baking audio directly into the video.
 
-```
-Script text → ElevenLabs TTS → narration.mp3
-Prompt → ElevenLabs Music → bgm.mp3
-Silent manim render → video.mp4
+The built-in `ElevenLabsService` from manim-voiceover uses the deprecated 0.x API (`from elevenlabs import generate`) which doesn't exist in SDK 2.x — that's why the custom service exists.
 
-video.mp4 + narration.mp3 + bgm.mp3 → ffmpeg → final.mp4
-```
+For multi-track audio or BGM mixing, fall back to generating audio separately and mixing with ffmpeg (see "Mixing" below).
 
 ## ElevenLabs Setup
 
@@ -25,7 +21,9 @@ client = ElevenLabs(api_key=os.environ.get('ELEVENLABS_API_KEY'))
 
 Package: `elevenlabs>=2.0` (current: 2.42.0). Install with `pip install elevenlabs`.
 
-## Narration Generation
+## Standalone Narration Generation
+
+Use this when you need TTS outside of VoiceoverScene (e.g., voice samples, pre-generating audio for review):
 
 ```python
 audio = client.text_to_speech.convert(
@@ -77,36 +75,20 @@ with open("media/research/<topic>/bgm.mp3", "wb") as f:
 ffprobe -v error -show_format file.mp3 | grep duration
 ```
 
-Use this to set `CLIP_DURATION` in the scene file.
+## Mixing (fallback for multi-track audio)
 
-## Mixing
-
-Combine silent video + narration + BGM:
+When VoiceoverScene doesn't fit (e.g., complex BGM mixing), combine silent video + narration + BGM:
 
 ```bash
 ffmpeg -y -i video.mp4 -i narration.mp3 -i bgm.mp3 \
   -filter_complex "[2:a]volume=0.20[bgm];[1:a][bgm]amix=inputs=2:duration=first[aout]" \
-  -map 0:v -map "[aout]" -c:v copy -c:a aac -b:a 128k output_final.mp4
+  -map 0:v -map "[aout]" -c:v copy -c:a libmp3lame -b:a 128k final.mp4
 ```
 
 - BGM volume: 0.20 = 20% (subtle), 0.30 = 30% (noticeable). Default to 20%.
-- `-c:a aac` encodes as AAC — standard for MP4, works on all players/devices.
-- VS Code webview can't play AAC — use `ffplay` on the dev server to preview.
-- Output is one final file. Don't create multiple variants.
-- The video should be slightly longer than the narration (add 2-3s buffer in scene code) so the narration never gets cut off.
+- The video should be slightly longer than the narration (add 2-3s buffer in scene code) so narration doesn't get cut off.
 
-## Narration Script Writing
-
-Use multiple AI models in parallel to draft narration:
-- Claude (subagent) 
-- Codex CLI (`codex exec "prompt"`)
-- Gemini (`from google import genai`, model `gemini-3.1-pro-preview`)
-
-Pick/mix best parts. Save drafts as `script-<model>.md`, final as `script-final.md`.
-
-Narration should be natural spoken language, not corporate paper summaries or one-liner mic drops.
-
-### Gemini SDK Note
+## Gemini SDK Note
 
 The old `google-generativeai` package is deprecated. Use `google-genai`:
 
