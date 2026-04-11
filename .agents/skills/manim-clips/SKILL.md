@@ -18,7 +18,7 @@ docs/                          # Research, best practices
 ## Workflow
 
 ```
-Understand → Substance → Storyboard → Code + Audio (VoiceoverScene) → Render → Review → Iterate
+Understand → Substance → Storyboard → Code + Audio (VoiceoverScene) → Render → Review → Iterate → Share
 ```
 
 ### Phase 1: Understand
@@ -63,7 +63,7 @@ The narration should sound like spoken explanation, not written bullets being re
 - Avoid theatrical transitions such as `"And here is the problem"` or `"This changes everything"` unless the user explicitly wants that tone.
 - For each beat, use this structure when possible: `claim -> concrete example -> why it matters -> handoff`.
 - If a line sounds like a slide bullet, rewrite it into spoken prose.
-- Normalize text for speech before final render — expand abbreviations, units, symbols, dates, etc. into the exact spoken form you want. Don't assume TTS will read shorthand naturally.
+- Normalize text for speech before final render. Write numbers as digits (`"0.005"`, `"$10M"`) not spelled out (`"zero point zero zero five"`). ElevenLabs reads numbers well — spelling them out sounds robotic. Expand abbreviations and symbols only when the spoken form differs from the written form.
 - Human-sounding voice models make weak prose more obvious, not less. Raise the writing bar when using premium TTS.
 - Read each beat out loud before final render. If it feels choppy or list-like, rewrite before spending credits.
 
@@ -153,6 +153,53 @@ def construct(self):
             fn()
 ```
 
+#### Split Voiceover Pattern
+
+For tight animation sync, break narration into multiple `self.voiceover()` calls instead of one big block. Each voiceover controls its own animations:
+
+```python
+# BAD: one big voiceover, animations play sequentially with no sync
+with self.voiceover("First we invert. Then we compute z. Then sigmoid.") as tracker:
+    self.play(Write(formula1), run_time=0.5)
+    self.play(Write(formula2), run_time=0.5)
+    self.play(Write(formula3), run_time=0.5)
+
+# GOOD: each sentence syncs to its own animation
+with self.voiceover("First we invert the value.") as tracker:
+    self.play(Write(formula1), run_time=min(0.8, tracker.duration * 0.5))
+
+with self.voiceover("Then we compute the z score.") as tracker:
+    self.play(Write(formula2), run_time=min(0.8, tracker.duration * 0.5))
+```
+
+Keep calculations on screen through their voiceover — fade only after the voiceover ends, not during it. The viewer needs time to read the formula while hearing the explanation.
+
+#### MathTex for Formulas
+
+Use `MathTex` with `Write` animation for formula reveals. For a formula that should start large (readable) then shrink to a reference position:
+
+```python
+formula = MathTex(r"\frac{1}{200} = 0.005", font_size=36)
+formula.move_to(ORIGIN)  # start centered
+formula_target = formula.copy().scale(0.55).next_to(title, DOWN, buff=0.15)
+
+self.play(Write(formula), run_time=0.8)  # write at full size
+# later, shrink to reference position as other elements appear
+self.play(formula.animate.become(formula_target), run_time=0.6)
+```
+
+Escape `&` as `&amp;` in MarkupText (e.g., `O&amp;M/$`). MathTex handles `&` natively.
+
+#### Animation Selection
+
+Use the right animation for the content — not `FadeIn` for everything:
+- `Write` — formulas, equations, text that should look "written"
+- `Create` — geometric objects, axes, curves
+- `GrowFromCenter` — dots, badges, small elements appearing
+- `GrowArrow` — arrows connecting elements
+- `Indicate` — pulsing highlight on an existing element
+- `ReplacementTransform` — morphing one element into another
+
 **Key notes on ElevenLabsV2Service:**
 - Custom service at `xq7/elevenlabs_service.py` that bridges manim-voiceover with ElevenLabs SDK 2.x
 - The built-in `ElevenLabsService` uses deprecated 0.x API (`from elevenlabs import generate`) which doesn't exist in SDK 2.x
@@ -235,13 +282,63 @@ The user may provide timestamp-based feedback: "[0:14] the matrices overlap here
 
 ### Phase 7: Iterate
 
+**Iteration order** — follow this sequence, don't skip ahead:
+1. **Content accuracy** — verify claims against the source codebase before touching visuals
+2. **Plan the visual** — describe and confirm the visual design before writing code
+3. **Build full beat** — get the overall layout and flow working as one unit
+4. **Break down line by line** — split voiceovers, sync each animation to its narration
+
+**WIP workflow** — for fast iteration on individual beats:
+1. Set `BEATS = [N]` in the scene file
+2. Render to a fixed WIP file: `manim render -ql file.py ClassName -o .../media/videos/wip.mp4`
+3. Refresh the board in the browser — the WIP video auto-updates, no HTML rebuild needed
+4. When done, set `BEATS = None` and render the full video
+
+**Other iteration patterns:**
 - **Visual changes only** — re-render (TTS is cached, won't regenerate)
 - **Narration changes** — change text in `self.voiceover()`, re-render (new TTS generated automatically)
 - **Narration polish** — test spoken flow in `MODE = "draft"` first; switch to `MODE = "final"` only after the script sounds natural when read aloud
 - **Layout checks** — use `-s` flag for last-frame PNG before full render
-- **Per-beat iteration** — set `BEATS = [5]` and `MODE = "draft"` to iterate one beat for free. When visuals are locked, switch to `MODE = "final"` for that beat only.
-- **Render per-beat as separate files** — loop `BEATS = [1]` through `[23]` individually, easier to review than scrubbing one long video
 - **Beat dependencies** — beats share state via `self.*` (e.g., `self.opco_boxes` created in beat 1, used in beat 3). When rendering a beat, include all prerequisite beats in the BEATS list or the scene crashes with `AttributeError`.
+
+### Phase 8: Share
+
+After iterating, distribute the rendered videos to stakeholders. Two sharing patterns:
+
+#### Local HTML preview (for iteration)
+
+Generate a single HTML file with `<video>` tags pointing to local `.mp4` renders. Open in browser to check content, layout, and descriptions before pushing anywhere.
+
+- Use relative paths from the HTML file to the video files
+- Open with `open -a 'Google Chrome' <file>.html` (bare `open` may default to a text editor on macOS)
+- Good for iterating descriptions, takeaways, and video ordering with zero API calls
+
+#### Google Slides (for team sharing)
+
+Generate a Google Slides presentation via the Slides API with videos embedded from Google Drive. The pattern:
+
+1. **Upload videos to Drive** into a named folder (cache file IDs locally to avoid re-uploading)
+2. **Create presentation** with an overview slide (series map) + one detail slide per video
+3. **Each detail slide**: Drive video embed (centered, 16:9) + title + description + takeaways below
+4. Share the Slides URL with the team
+
+**Setup requirements:**
+- OAuth2 credentials (`client_secret_*.json` in project root, gitignored)
+- Enable Google Slides API + Google Drive API in Cloud Console
+- First run opens browser for Google login, caches token for subsequent runs
+- Dependencies: `google-api-python-client`, `google-auth-oauthlib`
+
+**Slides API notes:**
+- Video source enum is `"DRIVE"`, not `"GOOGLE_DRIVE"`
+- Positions/sizes use EMU (English Metric Units): 1 inch = 914,400 EMU
+- Standard widescreen slide is 10" x 5.625" — anything past 5.625" vertically overflows off-screen
+- Adding a link to text overrides foreground color to default link teal. Re-apply the color after setting the link.
+- `batchUpdate` creates a new presentation each run (new URL). Organize in a Drive folder.
+- Thumbnails via API show video embeds as black rectangles. They play fine in the actual Slides viewer.
+- Corporate Google Workspace may block public sharing permissions — skip `permissions().create()` with `"type": "anyone"` and let the user share through their org's normal sharing flow.
+
+**Dual-output generator pattern:**
+Keep one Python script with a `VIDEOS` data structure (title, file path, description, takeaways per video) and `--mode local|slides` flag. Iterate locally for free, push to Slides when ready. Cache Drive file IDs in a JSON file so re-runs skip uploads.
 
 ## Common Pitfalls
 
@@ -256,4 +353,6 @@ The user may provide timestamp-based feedback: "[0:14] the matrices overlap here
 - Beat dependencies: `BEATS = [5]` crashes if beat 5 uses `self.project_cards` from beat 2. Include prerequisite beats.
 - Manim Sideview (VS Code extension) renders from the file's directory, not the project root. Creates `xq7/media/` cache. Clear it (`rm -rf xq7/media/`) when you get `InvalidDataError` on stale partial movie files.
 - **Terminal render + frame extraction:** Claude can render via Bash (`manim render -ql xq7/<file>.py <SceneName>`) and extract frames (`ffmpeg -y -i <video>.mp4 -ss <seconds> -vframes 1 -update 1 /tmp/frame.png`) to visually review the output without the user needing to open the video.
-- `Text()` at small font sizes (12-14px) crushes letters together — Pango has no letter spacing control on `Text`. Use `MarkupText` with `<span letter_spacing="600">` instead. Value is Pango units (1024 = 1pt). Don't use `scale_to_fit_width` on text lists — it makes short words huge and long words tiny.
+- `Text()` at small font sizes (12-14px) crushes letters together — Pango has no letter spacing control on `Text`. Use `MarkupText` with `<span letter_spacing="300">` as default for any text at `FONT_XS` or smaller. Value is Pango units (1024 = 1pt). Don't use `scale_to_fit_width` on text lists — it makes short words huge and long words tiny. Escape `&` as `&amp;` in MarkupText.
+- **Label overlaps on number lines** — when multiple dots are close together, use linearly increasing heights with thin arrows from label to dot. Don't alternate up/down or use clever patterns — simple ascending heights always work: `label_heights = [0.6, 1.0, 1.4, 1.8, 2.2, 2.6]`.
+- **Jargon** — use terms from the actual codebase, not invented words. If the codebase doesn't name a concept, describe it plainly (e.g., "projects with the same metric" not "pool").
