@@ -9,8 +9,7 @@ output/
 *.mp3
 .DS_Store
 credentials.json
-client_secret_*.json
-.google_token.json
-.drive_video_ids.json
 xq7/
 .gstack/
+.context/
+.vscode/
