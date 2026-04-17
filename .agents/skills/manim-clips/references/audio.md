@@ -2,7 +2,7 @@
 
 ## Architecture
 
-The primary workflow uses `VoiceoverScene` with the custom `ElevenLabsV2Service` (at `xq7/elevenlabs_service.py`). This bridges manim-voiceover with the current ElevenLabs SDK 2.x, generating TTS per-beat and baking audio directly into the video.
+The primary workflow uses `VoiceoverScene` with the custom `ElevenLabsV2Service` (at `services/elevenlabs_service.py`). This bridges manim-voiceover with the current ElevenLabs SDK 2.x, generating TTS per-beat and baking audio directly into the video.
 
 The built-in `ElevenLabsService` from manim-voiceover uses the deprecated 0.x API (`from elevenlabs import generate`) which doesn't exist in SDK 2.x — that's why the custom service exists.
 

@@ -35,7 +35,7 @@ Use `VoiceoverScene` with the custom `ElevenLabsV2Service` for synced narration.
 
 ```python
 import sys
-sys.path.insert(0, "xq7")  # or wherever the service lives
+sys.path.insert(0, "services")  # adjust to wherever elevenlabs_service.py lives
 
 from manim_voiceover import VoiceoverScene
 from elevenlabs_service import ElevenLabsV2Service
@@ -44,7 +44,7 @@ class MyScene(VoiceoverScene):
     def setup(self):
         super().setup()
         self.set_speech_service(ElevenLabsV2Service(
-            voice_id="SAz9YHcvj6GT2YYXdXww",  # River
+            voice_id="VOICE_ID",                # your ElevenLabs voice ID
             model_id="eleven_flash_v2_5",       # cheap/fast
         ))
 

@@ -75,7 +75,7 @@ Use `VoiceoverScene` with the custom `ElevenLabsV2Service` for synced audio. Thi
 
 ```python
 import sys
-sys.path.insert(0, "xq7")  # adjust path to where elevenlabs_service.py lives
+sys.path.insert(0, "services")  # adjust path to where elevenlabs_service.py lives
 
 from manim import *
 from manim_voiceover import VoiceoverScene
@@ -91,7 +91,7 @@ class MyScene(VoiceoverScene):
     def setup(self):
         super().setup()
         self.set_speech_service(ElevenLabsV2Service(
-            voice_id="SAz9YHcvj6GT2YYXdXww",  # River
+            voice_id="VOICE_ID",                # your ElevenLabs voice ID
             model_id="eleven_flash_v2_5",       # cheap/fast
         ))
 
@@ -135,7 +135,7 @@ def setup(self):
     super().setup()
     if MODE == "final":
         self.set_speech_service(ElevenLabsV2Service(
-            voice_id="SAz9YHcvj6GT2YYXdXww", model_id="eleven_flash_v2_5"))
+            voice_id="VOICE_ID", model_id="eleven_flash_v2_5"))
     else:
         self.set_speech_service(GTTSService(lang="en", tld="com"))
 ```
@@ -159,17 +159,17 @@ For tight animation sync, break narration into multiple `self.voiceover()` calls
 
 ```python
 # BAD: one big voiceover, animations play sequentially with no sync
-with self.voiceover("First we invert. Then we compute z. Then sigmoid.") as tracker:
-    self.play(Write(formula1), run_time=0.5)
-    self.play(Write(formula2), run_time=0.5)
-    self.play(Write(formula3), run_time=0.5)
+with self.voiceover("First we set up the axes. Then we plot the curve. Then we highlight the peak.") as tracker:
+    self.play(Create(axes), run_time=0.5)
+    self.play(Create(curve), run_time=0.5)
+    self.play(Indicate(peak), run_time=0.5)
 
 # GOOD: each sentence syncs to its own animation
-with self.voiceover("First we invert the value.") as tracker:
-    self.play(Write(formula1), run_time=min(0.8, tracker.duration * 0.5))
+with self.voiceover("First we set up the axes.") as tracker:
+    self.play(Create(axes), run_time=min(0.8, tracker.duration * 0.5))
 
-with self.voiceover("Then we compute the z score.") as tracker:
-    self.play(Write(formula2), run_time=min(0.8, tracker.duration * 0.5))
+with self.voiceover("Then we plot the curve.") as tracker:
+    self.play(Create(curve), run_time=min(0.8, tracker.duration * 0.5))
 ```
 
 Keep calculations on screen through their voiceover — fade only after the voiceover ends, not during it. The viewer needs time to read the formula while hearing the explanation.
@@ -179,7 +179,7 @@ Keep calculations on screen through their voiceover — fade only after the voic
 Use `MathTex` with `Write` animation for formula reveals. For a formula that should start large (readable) then shrink to a reference position:
 
 ```python
-formula = MathTex(r"\frac{1}{200} = 0.005", font_size=36)
+formula = MathTex(r"e^{i\pi} + 1 = 0", font_size=36)
 formula.move_to(ORIGIN)  # start centered
 formula_target = formula.copy().scale(0.55).next_to(title, DOWN, buff=0.15)
 
@@ -188,7 +188,7 @@ self.play(Write(formula), run_time=0.8)  # write at full size
 self.play(formula.animate.become(formula_target), run_time=0.6)
 ```
 
-Escape `&` as `&amp;` in MarkupText (e.g., `O&amp;M/$`). MathTex handles `&` natively.
+Escape `&` as `&amp;` in MarkupText (e.g., `A&amp;B`). MathTex handles `&` natively.
 
 #### Animation Selection
 
@@ -201,7 +201,7 @@ Use the right animation for the content — not `FadeIn` for everything:
 - `ReplacementTransform` — morphing one element into another
 
 **Key notes on ElevenLabsV2Service:**
-- Custom service at `xq7/elevenlabs_service.py` that bridges manim-voiceover with ElevenLabs SDK 2.x
+- Custom service at `services/elevenlabs_service.py` (or wherever it lives in your project) that bridges manim-voiceover with ElevenLabs SDK 2.x
 - The built-in `ElevenLabsService` uses deprecated 0.x API (`from elevenlabs import generate`) which doesn't exist in SDK 2.x
 - `transcription_model=None` to skip Whisper dependency — no word-level bookmarks, but `tracker.duration` works perfectly for per-beat timing
 - Audio is cached — re-renders don't regenerate TTS unless text changes
@@ -299,7 +299,7 @@ The user may provide timestamp-based feedback: "[0:14] the matrices overlap here
 - **Narration changes** — change text in `self.voiceover()`, re-render (new TTS generated automatically)
 - **Narration polish** — test spoken flow in `MODE = "draft"` first; switch to `MODE = "final"` only after the script sounds natural when read aloud
 - **Layout checks** — use `-s` flag for last-frame PNG before full render
-- **Beat dependencies** — beats share state via `self.*` (e.g., `self.opco_boxes` created in beat 1, used in beat 3). When rendering a beat, include all prerequisite beats in the BEATS list or the scene crashes with `AttributeError`.
+- **Beat dependencies** — beats share state via `self.*` (e.g., `self.axes` created in beat 1, used in beat 3). When rendering a beat, include all prerequisite beats in the BEATS list or the scene crashes with `AttributeError`.
 
 ### Phase 8: Share
 
@@ -333,12 +333,16 @@ Generate a Google Slides presentation via the Slides API with videos embedded fr
 - Positions/sizes use EMU (English Metric Units): 1 inch = 914,400 EMU
 - Standard widescreen slide is 10" x 5.625" — anything past 5.625" vertically overflows off-screen
 - Adding a link to text overrides foreground color to default link teal. Re-apply the color after setting the link.
-- `batchUpdate` creates a new presentation each run (new URL). Organize in a Drive folder.
+- `batchUpdate` creates a new presentation each run by default (new URL every time). To update the same deck in place: cache the presentation ID in a JSON file (e.g. `.slides_presentation_id.json`), fetch existing slide IDs, build all new slides, then append `deleteObject` requests for old slides at the end. Delete-at-end is required — the API rejects requests that would leave zero slides at any point.
+- **Object ID uniqueness**: when updating an existing presentation, hardcoded IDs like `"overview_slide"` clash with surviving slides during the update. Prefix every object ID with a per-run timestamp: `_p = f"r{int(time.time())}_"` and use `f"{_p}overview_slide"`, `f"{_p}detail_slide_{n}"`, etc.
+- **Drive re-upload**: the Drive ID cache prevents re-uploading unchanged videos. If a video is re-rendered, delete its key from the cache file to force a fresh upload. Old Drive files are NOT overwritten — they become orphans. Delete them via `drive.files().delete(fileId=old_id).execute()` if needed.
+- **Row overflow on overview grid**: for N videos in a 3-column grid, use `y = y_start + (i // 3) * row_pitch`. With a 5.625" slide, 3 rows of 0.9" boxes at 1.2" pitch starting at y=1.8" fits (bottom at 5.1"). Rows that exceed 5.625" clip silently.
+- **Arrow skip for multi-row grids**: skip arrows at every row break — use `if i % 3 == 2: continue`, not `if i == 2: continue`.
 - Thumbnails via API show video embeds as black rectangles. They play fine in the actual Slides viewer.
 - Corporate Google Workspace may block public sharing permissions — skip `permissions().create()` with `"type": "anyone"` and let the user share through their org's normal sharing flow.
 
 **Dual-output generator pattern:**
-Keep one Python script with a `VIDEOS` data structure (title, file path, description, takeaways per video) and `--mode local|slides` flag. Iterate locally for free, push to Slides when ready. Cache Drive file IDs in a JSON file so re-runs skip uploads.
+Keep one Python script with a `VIDEOS` data structure (title, file path, description, takeaways per video) and `--mode local|slides` flag. Iterate locally for free, push to Slides when ready. Cache Drive file IDs in a JSON file so re-runs skip uploads. Cache the presentation ID separately so re-runs update the same deck in place.
 
 ## Common Pitfalls
 
@@ -350,9 +354,9 @@ Keep one Python script with a `VIDEOS` data structure (title, file path, descrip
 - Updaters on objects added via `LaggedStart` don't work (manim #3950).
 - Vary `run_time` — 0.5s snappy, 1-1.5s standard, 2-3s important. Default 1s is monotonous.
 - Don't use `wait_until_bookmark()` without `transcription_model` enabled — it throws. Use `tracker.duration` instead.
-- Beat dependencies: `BEATS = [5]` crashes if beat 5 uses `self.project_cards` from beat 2. Include prerequisite beats.
-- Manim Sideview (VS Code extension) renders from the file's directory, not the project root. Creates `xq7/media/` cache. Clear it (`rm -rf xq7/media/`) when you get `InvalidDataError` on stale partial movie files.
-- **Terminal render + frame extraction:** Claude can render via Bash (`manim render -ql xq7/<file>.py <SceneName>`) and extract frames (`ffmpeg -y -i <video>.mp4 -ss <seconds> -vframes 1 -update 1 /tmp/frame.png`) to visually review the output without the user needing to open the video.
+- Beat dependencies: `BEATS = [5]` crashes if beat 5 uses `self.chart` from beat 2. Include prerequisite beats.
+- Manim Sideview (VS Code extension) renders from the file's directory, not the project root. Creates a local `media/` cache next to the scene file. Clear it when you get `InvalidDataError` on stale partial movie files.
+- **Terminal render + frame extraction:** Claude can render via Bash (`manim render -ql <path/to/file>.py <SceneName>`) and extract frames (`ffmpeg -y -i <video>.mp4 -ss <seconds> -vframes 1 -update 1 /tmp/frame.png`) to visually review the output without the user needing to open the video.
 - `Text()` at small font sizes (12-14px) crushes letters together — Pango has no letter spacing control on `Text`. Use `MarkupText` with `<span letter_spacing="300">` as default for any text at `FONT_XS` or smaller. Value is Pango units (1024 = 1pt). Don't use `scale_to_fit_width` on text lists — it makes short words huge and long words tiny. Escape `&` as `&amp;` in MarkupText.
 - **Label overlaps on number lines** — when multiple dots are close together, use linearly increasing heights with thin arrows from label to dot. Don't alternate up/down or use clever patterns — simple ascending heights always work: `label_heights = [0.6, 1.0, 1.4, 1.8, 2.2, 2.6]`.
-- **Jargon** — use terms from the actual codebase, not invented words. If the codebase doesn't name a concept, describe it plainly (e.g., "projects with the same metric" not "pool").
+- **Jargon** — use terms from the actual codebase or source material, not invented words. If the source doesn't name a concept, describe it plainly rather than coining new jargon.
